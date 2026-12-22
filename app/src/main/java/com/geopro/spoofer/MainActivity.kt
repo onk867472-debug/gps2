@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +18,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,13 +32,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 private val BgDark = Color(0xFF0A0F1C)
 private val CardDark = Color(0xFF131B2E)
@@ -134,7 +140,7 @@ fun MocPOGOFullApp(
     var pingPong by remember { mutableStateOf(false) }
     var isActive by remember { mutableStateOf(false) }
     var cooldownSec by remember { mutableLongStateOf(0L) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Radar, 1=Rute, 2=Pro
+    var activeTab by remember { mutableIntStateOf(0) }
 
     var waypoints by remember {
         mutableStateOf(
@@ -147,7 +153,6 @@ fun MocPOGOFullApp(
     }
 
     var joystickOffset by remember { mutableStateOf(Offset.Zero) }
-    var gpxPreview by remember { mutableStateOf("") }
 
     LaunchedEffect(cooldownSec) {
         while (cooldownSec > 0) {
@@ -215,7 +220,7 @@ fun MocPOGOFullApp(
                 NavigationBarItem(
                     selected = activeTab == 0,
                     onClick = { activeTab = 0 },
-                    icon = { Icon(Icons.Default.Radar, contentDescription = null) },
+                    icon = { Icon(Icons.Default.MyLocation, contentDescription = null) },
                     label = { Text("Radar") }
                 )
                 NavigationBarItem(
@@ -241,15 +246,13 @@ fun MocPOGOFullApp(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                // Mode Switcher ala MocPOGO
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SpoofMode.entries.forEach { mode ->
-                        val active = mode == selectedMode
                         FilterChip(
-                            selected = active,
+                            selected = mode == selectedMode,
                             onClick = { selectedMode = mode },
                             label = { Text(mode.label, maxLines = 1) },
                             modifier = Modifier.weight(1f)
@@ -283,13 +286,15 @@ fun MocPOGOFullApp(
             when (activeTab) {
                 0 -> {
                     item {
-                        // Radar & Live Telemetry Card
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardDark),
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -314,7 +319,7 @@ fun MocPOGOFullApp(
                                         drawCircle(color = if (isActive) AccentEmerald else AccentCyan, radius = 11f, center = c)
                                     }
                                     Text(
-                                        "LOMBOK RADAR • ${latText}, ${lngText}",
+                                        "LOMBOK RADAR • $latText, $lngText",
                                         color = AccentCyan,
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
@@ -338,7 +343,6 @@ fun MocPOGOFullApp(
                                     )
                                 }
 
-                                // Preset Lokasi Cepat
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     presets.take(2).forEach { p ->
                                         AssistChip(
@@ -355,7 +359,6 @@ fun MocPOGOFullApp(
                     }
 
                     item {
-                        // 360 Joystick Control
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CardDark),
                             shape = RoundedCornerShape(18.dp),
@@ -378,20 +381,21 @@ fun MocPOGOFullApp(
                                         .pointerInput(Unit) {
                                             detectDragGestures(
                                                 onDragEnd = { joystickOffset = Offset.Zero },
-                                                onDragCancel = { joystickOffset = Offset.Zero }
-                                            ) { change, dragAmount ->
-                                                change.consume()
-                                                val next = joystickOffset + dragAmount
-                                                val dist = kotlin.math.hypot(next.x, next.y)
-                                                joystickOffset = if (dist > maxRadius) {
-                                                    Offset(next.x / dist * maxRadius, next.y / dist * maxRadius)
-                                                } else next
-                                                val stepM = (speedKmh / 3.6) * (intervalMs / 1000.0) * (dist / maxRadius).coerceIn(0.1f, 1.5f)
-                                                val angleDeg = Math.toDegrees(kotlin.math.atan2(next.y.toDouble(), next.x.toDouble())) + 90.0
-                                                val moved = GeoEngine.moveByMeters(currentLat(), currentLng(), stepM, angleDeg)
-                                                latText = String.format("%.6f", moved.first)
-                                                lngText = String.format("%.6f", moved.second)
-                                            }
+                                                onDragCancel = { joystickOffset = Offset.Zero },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    val next = joystickOffset + dragAmount
+                                                    val dist = hypot(next.x, next.y)
+                                                    joystickOffset = if (dist > maxRadius) {
+                                                        Offset(next.x / dist * maxRadius, next.y / dist * maxRadius)
+                                                    } else next
+                                                    val stepM = (speedKmh / 3.6) * (intervalMs / 1000.0) * (dist / maxRadius).coerceIn(0.1f, 1.5f)
+                                                    val angleDeg = Math.toDegrees(atan2(next.y.toDouble(), next.x.toDouble())) + 90.0
+                                                    val moved = GeoEngine.moveByMeters(currentLat(), currentLng(), stepM, angleDeg)
+                                                    latText = String.format(Locale.US, "%.6f", moved.first)
+                                                    lngText = String.format(Locale.US, "%.6f", moved.second)
+                                                }
+                                            )
                                         }
                                 ) {
                                     Box(
@@ -460,9 +464,9 @@ fun MocPOGOFullApp(
                     item {
                         OutlinedButton(
                             onClick = {
-                                gpxPreview = GeoEngine.exportGpx(waypoints)
+                                val gpx = GeoEngine.exportGpx(waypoints)
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("route.gpx", gpxPreview))
+                                cm.setPrimaryClip(ClipData.newPlainText("route.gpx", gpx))
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -482,7 +486,7 @@ fun MocPOGOFullApp(
                                 Text("Kecepatan Target: ${speedKmh.toInt()} km/jam", color = Color.White)
                                 Slider(value = speedKmh, onValueChange = { speedKmh = it }, valueRange = 1f..100f)
 
-                                Text("GPS Drift: ${String.format("%.1f", driftMeters)} m", color = Color.White)
+                                Text("GPS Drift: ${String.format(Locale.US, "%.1f", driftMeters)} m", color = Color.White)
                                 Slider(value = driftMeters, onValueChange = { driftMeters = it }, valueRange = 0f..20f)
 
                                 Text("Interval Update: ${intervalMs.toInt()} ms", color = Color.White)
