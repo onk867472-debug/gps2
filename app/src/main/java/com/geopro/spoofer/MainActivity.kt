@@ -11,11 +11,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -33,14 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.util.Locale
-import kotlin.math.atan2
-import kotlin.math.hypot
 
 private val BgDark = Color(0xFF0A0F1C)
 private val CardDark = Color(0xFF131B2E)
@@ -151,8 +146,6 @@ fun MocPOGOFullApp(
             )
         )
     }
-
-    var joystickOffset by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(cooldownSec) {
         while (cooldownSec > 0) {
@@ -366,45 +359,24 @@ fun MocPOGOFullApp(
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Joystick 360° • ${speedKmh.toInt()} km/jam", fontWeight = FontWeight.SemiBold, color = Color.White)
-                                val maxRadius = 56f
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(150.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF0D1424))
-                                        .border(2.dp, AccentCyan.copy(alpha = 0.5f), CircleShape)
-                                        .pointerInput(Unit) {
-                                            detectDragGestures(
-                                                onDragEnd = { joystickOffset = Offset.Zero },
-                                                onDragCancel = { joystickOffset = Offset.Zero },
-                                                onDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    val next = joystickOffset + dragAmount
-                                                    val dist = hypot(next.x, next.y)
-                                                    joystickOffset = if (dist > maxRadius) {
-                                                        Offset(next.x / dist * maxRadius, next.y / dist * maxRadius)
-                                                    } else next
-                                                    val stepM = (speedKmh / 3.6) * (intervalMs / 1000.0) * (dist / maxRadius).coerceIn(0.1f, 1.5f)
-                                                    val angleDeg = Math.toDegrees(atan2(next.y.toDouble(), next.x.toDouble())) + 90.0
-                                                    val moved = GeoEngine.moveByMeters(currentLat(), currentLng(), stepM, angleDeg)
-                                                    latText = String.format(Locale.US, "%.6f", moved.first)
-                                                    lngText = String.format(Locale.US, "%.6f", moved.second)
-                                                }
-                                            )
+                                Text("Nudge Arah Cepat • ${speedKmh.toInt()} km/jam", fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf("Utara" to 0.0, "Selatan" to 180.0, "Barat" to 270.0, "Timur" to 90.0).forEach { (label, bearing) ->
+                                        OutlinedButton(
+                                            onClick = {
+                                                val stepM = (speedKmh / 3.6) * (intervalMs / 1000.0) * 3.0
+                                                val moved = GeoEngine.moveByMeters(currentLat(), currentLng(), stepM, bearing)
+                                                latText = String.format(Locale.US, "%.6f", moved.first)
+                                                lngText = String.format(Locale.US, "%.6f", moved.second)
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(label, maxLines = 1)
                                         }
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = joystickOffset.x.dp * 0.45f, y = joystickOffset.y.dp * 0.45f)
-                                            .size(46.dp)
-                                            .clip(CircleShape)
-                                            .background(AccentCyan)
-                                    )
+                                    }
                                 }
                             }
                         }
