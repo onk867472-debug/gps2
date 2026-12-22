@@ -14,6 +14,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import java.util.Locale
+import kotlin.math.cos
 import kotlin.random.Random
 
 class MockLocationService : Service() {
@@ -76,7 +78,7 @@ class MockLocationService : Service() {
             val pts = mutableListOf<GeoPoint>()
             var i = 0
             while (i + 1 < coords.size) {
-                pts.add(GeoPoint("WP-${pts.size + 1}", coords[i], coords[i + 1], altitude))
+                pts.add(GeoPoint("WP-" + (pts.size + 1), coords[i], coords[i + 1], altitude))
                 i += 2
             }
             waypoints = pts
@@ -88,7 +90,9 @@ class MockLocationService : Service() {
             waypoints = emptyList()
         }
 
-        startForeground(NOTIF_ID, buildNotification("${mode.label} aktif • ${String.format("%.4f", baseLat)}, ${String.format("%.4f", baseLng)}"))
+        val latStr = String.format(Locale.US, "%.4f", baseLat)
+        val lngStr = String.format(Locale.US, "%.4f", baseLng)
+        startForeground(NOTIF_ID, buildNotification("${mode.label} aktif • $latStr, $lngStr"))
         startMocking()
         return START_STICKY
     }
@@ -182,7 +186,7 @@ class MockLocationService : Service() {
 
         val driftLat = (Random.nextDouble(-driftMeters, driftMeters)) / 111320.0
         val driftLng = (Random.nextDouble(-driftMeters, driftMeters)) /
-            (111320.0 * Math.cos(Math.toRadians(baseLat)))
+            (111320.0 * cos(Math.toRadians(baseLat)))
 
         val mockLocation = Location(LocationManager.GPS_PROVIDER).apply {
             latitude = baseLat + driftLat
@@ -190,7 +194,7 @@ class MockLocationService : Service() {
             altitude = this@MockLocationService.altitude + Random.nextDouble(-0.6, 0.6)
             time = System.currentTimeMillis()
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
-            accuracy = (2.2f + Random.nextFloat() * 1.8f)
+            accuracy = 2.2f + Random.nextFloat() * 1.8f
             speed = if (mode == SpoofMode.TELEPORT) 0f else effectiveSpeedMs.toFloat()
             bearing = currentBearing
         }

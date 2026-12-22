@@ -1,5 +1,6 @@
 package com.geopro.spoofer
 
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -16,7 +17,7 @@ enum class SpoofMode(val label: String) {
     TELEPORT("Teleport"),
     TWO_SPOT("Two-Spot"),
     MULTI_SPOT("Multi-Spot"),
-    JOYSTICK("Joystick 360")
+    JOYSTICK("Joystick")
 }
 
 object GeoEngine {
@@ -48,7 +49,7 @@ object GeoEngine {
         val lat1 = Math.toRadians(lat)
         val lng1 = Math.toRadians(lng)
 
-        val lat2 = Math.asin(
+        val lat2 = asin(
             sin(lat1) * cos(angDist) + cos(lat1) * sin(angDist) * cos(br)
         )
         val lng2 = lng1 + atan2(
@@ -71,13 +72,12 @@ object GeoEngine {
 
     fun exportGpx(waypoints: List<GeoPoint>): String {
         val sb = StringBuilder()
-        sb.append("""<?xml version="1.0" encoding="UTF-8"?>""").append("
-")
-        sb.append("""<gpx version="1.1" creator="GeoPro MocPOGO Full"><trk><name>Route</name><trkseg>""").append("
-")
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        sb.append("<gpx version=\"1.1\" creator=\"GeoPro MocPOGO Full\"><trk><name>Route</name><trkseg>\n")
         for (p in waypoints) {
-            sb.append("""  <trkpt lat="${p.lat}" lon="${p.lng}"><ele>${p.altitude}</ele><name>${p.name}</name></trkpt>""").append("
-")
+            sb.append("  <trkpt lat=\"").append(p.lat).append("\" lon=\"").append(p.lng)
+                .append("\"><ele>").append(p.altitude).append("</ele><name>").append(p.name)
+                .append("</name></trkpt>\n")
         }
         sb.append("</trkseg></trk></gpx>")
         return sb.toString()
